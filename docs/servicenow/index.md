@@ -29,7 +29,7 @@ works — you can point it at `cmdb_ci_linux_server`, `cmdb_ci_win_server`,
 | `hostname_field` | Record field used as the Syncer hostname (default `name`) |
 | `rewrite_hostname` | Optional Jinja template to rewrite the hostname |
 | `sysparm_query` | Optional [encoded query](https://docs.servicenow.com/bundle/latest-platform-user-interface/page/use/using-lists/concept/c_EncodedQueryStrings.html) to filter records, e.g. `operational_status=1` |
-| `sysparm_fields` | Optional comma-separated field list to limit the imported columns |
+| `sysparm_fields` | Optional comma-separated field list to limit the imported columns. The `hostname_field` and the fields `rewrite_hostname` uses are always read to name the host; they become labels only when the list contains them |
 | `sysparm_display_value` | `true` (default) returns human-readable display values instead of sys_ids |
 | `sysparm_limit` | Page size for paging through large tables (default `1000`). Empty sends no limit: the table is read in one request and the instance's own limit applies |
 | `inventorize_key` | Prefix of the inventory attributes the child tables are stored under (e.g. `snow`) |
