@@ -10,6 +10,12 @@ importer for.
     There is no `PUT` method. The syncer gets or creates the host from its
     database on `POST`, so you never have to check whether a host exists first.
 
+<span class="since">Since 4.5.4</span> A write that fails (`POST` or `DELETE`
+answered with 4xx or 5xx, or a host a bulk call did not save) is logged in the
+Syncer log, source `API`, with the reason, the API user, the account and the
+client IP. A successful write is not logged there: the log of the host shows
+it, with the API user who made it.
+
 ---
 
 ## `GET /api/v1/objects/<hostname>`
