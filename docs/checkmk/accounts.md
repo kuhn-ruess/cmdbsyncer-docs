@@ -9,6 +9,7 @@ These extra settings are available on Checkmk accounts in addition to the standa
 | `limit_by_folders`                   | Only export hosts (and Setup rules) whose target folder is within the given folders — see [Limit Host Export to Folders](limit_host_export_folders.md) |
 | `list_disabled_hosts`                | Print a list of disabled hosts at the end of the export run                              |
 | `dont_delete_hosts_if_more_then`     | Do not delete any hosts if the total number of hosts to delete exceeds this number       |
+| `dont_delete_hosts_in_folders`       | Never delete hosts in Checkmk that lie in these folders, comma-separated, subfolders included (e.g. `/manual`). <span class="since">Since 4.5.4</span> |
 | `dont_activate_changes_if_more_then` | Do not activate changes if the number of pending changes exceeds this number             |
 | `wait_for_activate_changes`          | Wait until Checkmk has finished the activation and report whether it succeeded — by default the Syncer only starts the activation and returns |
 | `import_filter`                      | Hosts whose names start with any of the given strings (comma-separated) are not imported |
@@ -22,6 +23,16 @@ apply to Checkmk accounts too — see [Accounts](../basics/accounts.md).
 The `dont_delete_hosts_if_more_then` and `dont_activate_changes_if_more_then` settings act as safety guards. They prevent bulk deletions or large change activations from happening automatically — for example if an import source is temporarily unavailable and returns an empty dataset.
 
 Set these to a value that represents an unexpected number of changes for your environment.
+
+When the limit stops a deletion you meant to happen, run the export once by
+hand with `--force-delete`: it deletes the hosts regardless of
+`dont_delete_hosts_if_more_then`. Hosts in `dont_delete_hosts_in_folders` and
+hosts with the rule action Don't Delete still stay.
+<span class="since">Since 4.5.4</span>
+
+```bash
+./cmdbsyncer checkmk export_hosts SITEACCOUNT --force-delete
+```
 
 ## Waiting for Activate Changes
 
