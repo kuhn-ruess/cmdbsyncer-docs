@@ -131,6 +131,10 @@ account and click **Scan**.
       match the comparison shortens the name part by part, down to the
       first two parts. The suggestion says on how many hosts it is based;
       the host itself never counts.
+    - **Template for all hosts** above the table: the template picked there
+      is set in every row, and **Assign it to all hosts of the list** gives
+      it to every host of the list, ticked or not.
+      <span class="since">Since 4.5.4</span>
 - **Hosts not in Checkmk** (since 4.5.2) lists the hosts and objects of
   the Syncer the Checkmk account has no host for, the name compared
   without case, with their labels and CMDB templates. Hosts the Checkmk
