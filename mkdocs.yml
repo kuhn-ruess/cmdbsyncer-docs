@@ -102,6 +102,7 @@ nav:
         - Generate Checkmk Users: checkmk/user_generation.md
         - LDAP Connections: checkmk/ldap_connections.md
         - Downtimes: checkmk/create_downtimes.md
+        - Service Discovery: checkmk/service_discovery.md
         - Business Intelligence: checkmk/bi.md
       - Data from Checkmk:
         - Inventorize Checkmk: checkmk/inventorize.md

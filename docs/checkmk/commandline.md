@@ -20,6 +20,7 @@ Access all Checkmk commands with `./cmdbsyncer checkmk <command> <account>`.
 | bake_and_sign_agents    | Bake agents — requires bakery_key_id and bakery_passphrase in account settings                        |
 | import_v2               | Import hosts from Checkmk 2.x into the Syncer                                                         |
 | import_v1               | Import hosts from Checkmk 1.x into the Syncer                                                         |
+| discover_hosts          | Service discovery on the hosts of the [Service Discovery](service_discovery.md) rules                 |
 | inventorize_hosts       | Run inventory to fetch attributes from Checkmk into the Syncer                                        |
 | show_hosts              | Print all hosts that would be exported to Checkmk                                                     |
 | show_labels             | List all labels that would be set in Checkmk after the sync                                           |
