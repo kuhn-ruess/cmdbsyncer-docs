@@ -40,6 +40,20 @@ Pick a Checkmk account, then provide the hostnames in one of two ways:
 
 If both are filled the pasted text wins. Duplicates are dropped, order is kept.
 
+### From the host list
+
+<span class="since">Since 4.5.4</span>
+
+In the host list, select hosts and pick **With selected → Checkmk Data
+Quality**. This opens the same form with the hostnames of the selected hosts
+already filled in; pick the account and press **Run check**. With only one
+Checkmk account it is preselected. Filter the list first, for example by CMDB
+template, to check a group of hosts. The action selects only the hosts of the
+current page, so raise the page size for longer lists.
+
+The action shows up for users with the `Checkmk` right or the Data Quality
+permission, also when they have read-only access to the host list.
+
 **Run check** fetches the account's monitored hosts and their `Check_MK` service
 in two API calls and joins your list against them:
 
