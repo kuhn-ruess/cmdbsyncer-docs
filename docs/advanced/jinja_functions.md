@@ -61,6 +61,19 @@ Read an entry of the [Secret Store](../basics/secret_store.md):
 
 ---
 
+## `snmp_credentials(key)`
+<span class="since">Since 4.5.4</span>
+
+The SNMP Credentials of a [Secret Store](../basics/secret_store.md#snmp-credentials) entry, for the value template of a Setup Rule in the ruleset `snmp_communities`:
+
+```jinja
+{{ snmp_credentials('snmp-core') }}
+```
+
+It renders a community as `'public'`, SNMPv3 as a tuple like `('authPriv', 'SHA-256', 'monitor', '<pass phrase>', 'AES', '<pass phrase>')`. The entry is found like with `secret()`. Inside the web interface and the API the secrets show as `******` to users who may not show that entry.
+
+---
+
 ## `merge_list_of_dicts(input_list)`
 
 Merges a list of single-key dicts into one flat dict. Useful when attributes arrive as a list of `{key: value}` objects.

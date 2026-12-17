@@ -32,18 +32,21 @@ Each outcome action is chosen from a set of categorized cards (Folder placement,
 
 For the most common Checkmk host attributes there are ready-made actions, so you do not need to know the attribute key or use **Custom CMK Attribute**. For the enum-based ones the form offers the valid values as one-click suggestions; the parameter field stays editable and supports Jinja.
 
-| Action              | Sets attribute       | Example values                                             |
-| :------------------ | :------------------- | :--------------------------------------------------------- |
-| IP Address Family   | `tag_address_family` | `ip-v4-only`, `ip-v6-only`, `ip-v4v6`, `no-ip`             |
-| IPv4 Address        | `ipaddress`          | `192.168.10.5`, `{{ip}}`                                   |
-| IPv6 Address        | `ipv6address`        | `2001:db8::5`                                              |
-| Checkmk Agent       | `tag_agent`          | `cmk-agent`, `all-agents`, `special-agents`, `no-agent`    |
-| SNMP                | `tag_snmp_ds`        | `no-snmp`, `snmp-v1`, `snmp-v2`                            |
-| Piggyback           | `tag_piggyback`      | `auto-piggyback`, `piggyback`, `no-piggyback`             |
-| Criticality         | `tag_criticality`    | `prod`, `critical`, `test`, `offline`                     |
-| Networking Segment  | `tag_networking`     | `lan`, `wan`, `dmz`                                        |
-| Alias               | `alias`              | any text, e.g. `{{description}}`                          |
-| Monitored on Site   | `site`               | your Checkmk site id, e.g. `cmk`                          |
+| Action             | Sets attribute       | Example values                                          |
+| :----------------- | :------------------- | :------------------------------------------------------ |
+| IP Address Family  | `tag_address_family` | `ip-v4-only`, `ip-v6-only`, `ip-v4v6`, `no-ip`          |
+| IPv4 Address       | `ipaddress`          | `192.168.10.5`, `{{ip}}`                                |
+| IPv6 Address       | `ipv6address`        | `2001:db8::5`                                           |
+| Checkmk Agent      | `tag_agent`          | `cmk-agent`, `all-agents`, `special-agents`, `no-agent` |
+| SNMP               | `tag_snmp_ds`        | `no-snmp`, `snmp-v1`, `snmp-v2`                         |
+| Piggyback          | `tag_piggyback`      | `auto-piggyback`, `piggyback`, `no-piggyback`           |
+| Criticality        | `tag_criticality`    | `prod`, `critical`, `test`, `offline`                   |
+| Networking Segment | `tag_networking`     | `lan`, `wan`, `dmz`                                     |
+| Alias              | `alias`              | any text, e.g. `{{description}}`                        |
+| Monitored on Site  | `site`               | your Checkmk site id, e.g. `cmk`                        |
+| SNMP Credentials   | `snmp_community`     | name of a Secret Store entry of kind SNMP Credentials   |
+
+**SNMP Credentials** takes the credentials from the [Secret Store](../basics/secret_store.md#snmp-credentials), so they appear in no rule. Combine it with **SNMP** `snmp-v2` (also for SNMPv3) so Checkmk queries the host over SNMP.
 
 `Criticality` and `Networking Segment` are Checkmk's default tag groups — if you customized those tag groups, just type your own value instead of using the suggestions.
 

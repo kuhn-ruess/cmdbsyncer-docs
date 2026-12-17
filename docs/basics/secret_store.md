@@ -73,6 +73,37 @@ the list (**Show value**) to display it and copy it by hand. A value containing
 a PEM block (`BEGIN CERTIFICATE`) that comes in through the host import is
 stored as a certificate automatically.
 
+### SNMP Credentials
+
+Since version 4.5.4. An entry of the kind **SNMP Credentials** holds what Checkmk needs to query a
+device over SNMP: a v1/v2c community, or for SNMPv3 the security name, the
+authentication protocol and pass phrase and the privacy protocol and pass
+phrase, depending on the SNMP type. Pass phrases need at least 8 characters.
+On edit, an empty pass phrase field keeps the stored pass phrase.
+
+Checkmk cannot take SNMP credentials from its password store, so these entries
+are never exported there. They are set as host or folder attributes, or in a
+Setup Rule:
+
+- Hosts: the Checkmk rule action **SNMP Credentials** with the name of the
+  entry. An entry bound to the host comes first, then the global entry of that
+  name. See [Built-in Host Attributes](../checkmk/export_rules.md#built-in-host-attributes).
+- Folders: the folder option `snmp_credentials` with the name of a global entry,
+  e.g. `switches|{'snmp_credentials': 'snmp-core'}` in **Move to Folder**.
+- Setup Rules: in the ruleset `snmp_communities` (SNMP credentials of
+  monitored hosts), the value template `{{ snmp_credentials('snmp-core') }}`.
+  It gives the value in the form Checkmk keeps in the rule and resolves the
+  entry like `secret()`. Inside the web interface and the API the secrets are
+  shown as `******` to users who may not show that entry.
+
+Checkmk 3.0 no longer returns the community and the pass phrases of hosts and
+folders, and already Checkmk 2.5 masks them in Setup Rules. The export
+therefore remembers a hash of what it sent per Checkmk account: as long as the
+entry is the same, nothing is sent again; after a change of the entry the value
+in Checkmk is overwritten. A value changed by hand in Checkmk is only
+overwritten after the next change of the entry. The export log shows the
+secrets as `******`.
+
 ## Using entries in rules
 
 | Function | Result |
@@ -115,7 +146,7 @@ rejects, `secret_value()` gives an empty string.
 
 writes every enabled entry with **Export to Checkmk** ticked into the Checkmk
 password store of that account, global and host-bound entries alike.
-Certificates are left out. Details in [Password Store](../checkmk/password_store.md).
+Certificates and SNMP Credentials are left out. Details in [Password Store](../checkmk/password_store.md).
 
 ## Access
 
