@@ -140,6 +140,17 @@ account and click **Scan**.
   **Write attribute** (by default `cmk_dq__tag` with the value `review`) to
   mark them for rules or for a later look, and **Assign the picked
   template** with a suggestion from hosts with a similar name.
+- **Unreachable Hosts** (since 4.5.4) lists the hosts of the Syncer the
+  Checkmk Filter rules let through that the account monitors as `DOWN` or
+  `UNREACHABLE`, the name compared without case. With the option **Also
+  hosts whose Check_MK service is not OK** it also lists hosts whose agent
+  does not answer properly (`Check_MK` in `WARN`, `CRIT` or `UNKNOWN`);
+  hosts without such a service are not listed for it. Each host shows the
+  reason, its labels and CMDB templates. The same two actions as above
+  work on the ticked hosts: **Write attribute** (by default `cmk_dq__tag`
+  with the value `unreachable`) and **Assign the picked template**, for
+  example a template whose rules move these hosts to a folder of their
+  own or switch off their notifications.
 
 ## Create the missing hosts in the CMDB
 
