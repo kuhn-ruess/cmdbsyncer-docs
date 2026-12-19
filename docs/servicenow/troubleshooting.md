@@ -2,100 +2,73 @@
 
 <span class="since">Since 4.6</span>
 
-Messages of the ServiceNow module, what causes them and how to fix them. In
-an export, an error of a single host is printed as
-`Error in process: <message>` and stored in the log entry of the run
-(**Log → Entries**, detail `export_error <host>`); the run goes on with the
-next host. A refused login stops the run.
-
-`./cmdbsyncer service_now export_hosts ACCOUNT` exits with **1** when the
-export failed or was aborted (e.g. login refused) or any host had an error,
-and with **0** otherwise. The cron job *ServiceNow: Export hosts* records
-errors in the log entry as before.
-
-To see the full traceback of the first error, run the command with
-`--debug`: the run then stops at the first failing host.
+Messages of the ServiceNow module, their causes and fixes. How the export
+reports a failing host, the summary line and the exit code are described in
+[Output and Errors](export.md#output-and-errors). `--debug` shows the full
+traceback and stops at the first failing host.
 
 ## Login and Permissions
 
-### `401 … invalid login for ServiceNow`
+### `401 from …: invalid login for ServiceNow`
 
-```text
-ServiceNow export failed: 401 from https://<instance>.service-now.com/api/now/table/cmdb_ci_ip_switch?…:
-invalid login for ServiceNow — check the credentials of the account (basic) and the roles of the user.
-Answer: {"error":{"message":"User Not Authenticated","detail":"Required to provide Auth information"}…
-```
+The full message ends with `Answer:` and the start of ServiceNow's answer,
+which tells the cases apart:
 
 - Wrong user name or password, a locked or inactive user, or *Password needs
   reset* set on the user.
 - Basic auth with a user without *Web service access only* on an instance
   that enforces the
-  [Basic Auth Restriction](servicenow_setup.md#basic-auth-restriction): the
-  password is right, but ServiceNow answers `User is not authenticated` for
-  every API call. Set *Web service access only* on the integration user or
-  switch the account to OAuth.
-- A gateway in front of the instance that answers 401 while throttling: then
-  the message also lists rate limit headers.
-
-The export stops at the first 401 (`(ABORTED, login refused)` in the
-summary); nothing after it is tried.
+  [Basic Auth Restriction](servicenow_setup.md#basic-auth-restriction).
+  Set the flag on the user or switch the account to OAuth.
+- A gateway in front of the instance that answers 401 while throttling; the
+  message then also lists rate limit headers.
 
 ### `no OAuth token for client …`
 
-```text
-ServiceNow export failed: 401 from https://<instance>.service-now.com/oauth_token.do: no OAuth token for client <client id>
-— check client id and secret, the OAuth Application User of the client and the system property
-glide.oauth.inbound.client.credential.grant_type.enabled.
-Answer: {"error_description":"access_denied","error":"server_error"}
-```
-
-ServiceNow answers `access_denied` for **every** reason, so check in this
-order:
+The token request was refused. ServiceNow answers `access_denied` for
+**every** reason, so check in this order:
 
 1. The system property
    `glide.oauth.inbound.client.credential.grant_type.enabled` exists and is
-   `true`. It **does not exist on a new instance**
-   ([Setup 4.1](servicenow_setup.md#41-enable-the-client-credentials-grant)).
+   `true` ([Setup 4.1](servicenow_setup.md#41-enable-the-client-credentials-grant)).
 1. Client id in `oauth_client_id`, client secret in the **password** field of
    the account.
-1. The OAuth application is active, has *Default Grant type* = *Client
-   Credentials* and an **OAuth Application User**.
-1. `oauth_token_path` is right (default `/oauth_token.do`; behind a gateway it
-   may differ).
+1. The OAuth application is active, has *Default Grant type* *Client
+   Credentials* and an **OAuth Application User**
+   ([Setup 4.2](servicenow_setup.md#42-create-the-oauth-application)).
+1. `oauth_token_path` is right (default `/oauth_token.do`).
 
 The token is fetched even in a dry run, so a dry run tests the OAuth setup.
 
-### `auth_type oauth_client_credentials needs oauth_client_id and the client secret …`
+### `auth_type oauth_client_credentials needs oauth_client_id and the client secret in the password of the account`
 
-The account has `auth_type = oauth_client_credentials`, but `oauth_client_id`
-or the password field is empty. `Unknown auth_type '…'` means a typo: only
-`basic` and `oauth_client_credentials` exist.
+One of the two fields is empty. `Unknown auth_type '…', use basic or
+oauth_client_credentials` means a typo in `auth_type`.
 
-### `403 … User Not Authorized – User is unauthorized to access table: …`
+### `403 … User Not Authorized (User is unauthorized to access table: …)`
 
 The user has no read role for the table. Assign `sn_cmdb_editor` (export) or
 `cmdb_read` (import), see [Roles](servicenow_setup.md#2-assign-roles).
 
-### `403 … Operation Failed – ACL Exception Insert Failed due to security constraints`
+### `403 … Operation Failed (ACL Exception Insert Failed due to security constraints)`
 
 The user can read but not create CIs, typically with only `cmdb_read` or
-`sn_cmdb_user`. Assign `sn_cmdb_editor`. If the user already has `sn_cmdb_editor`
-and the instance was upgraded from Xanadu or Yokohama, see
-[Upgraded Instances](servicenow_setup.md#upgraded-instances-cmdb-roles). The same message with *Update*
-means the update ACL of the class refuses the write.
+`sn_cmdb_user`. Assign `sn_cmdb_editor`. If the user has it already, see
+[Upgraded Instances](servicenow_setup.md#upgraded-instances-cmdb-roles). The
+same message with *Update* means the update ACL of the class refuses the
+write.
 
-### `403 … User Not Authorized – Access to unscoped api is not allowed`
+### `403 … User Not Authorized (Access to unscoped api is not allowed)`
 
-OAuth only: the OAuth application is *Securely scoped* or *Useraccount
-scoped* without an auth scope. Add the auth scope `useraccount` to the
-application, or set it to *Broadly scoped*
-([Setup 4.3](servicenow_setup.md#43-scope-restriction)).
+OAuth only: the application is *Securely scoped* or *Useraccount scoped*
+without an auth scope, see
+[Setup 4.3](servicenow_setup.md#43-scope-restriction).
 
 ### 403 on every call, although the roles are right
 
-The `REST_Endpoint` ACL *Table API* is active on the instance and requires
-`snc_platform_rest_api_access`; or a REST API Access Policy restricts the
-authentication method. See
+The `REST_Endpoint` ACL *Table API* is active and requires
+`snc_platform_rest_api_access`, or a REST API Access Policy restricts the
+authentication method, see
 [Setup 3](servicenow_setup.md#3-optional-rest-api-access-role).
 
 ## Address and Network
@@ -104,21 +77,20 @@ authentication method. See
 
 The request reached something that is not the Table API: a wrong address,
 the API path doubled (address already ends in `/api/now`), a login page of a
-proxy, or a gateway with its own context path. A plain instance uses address
-`https://<instance>.service-now.com` and `api_path` `/api/now`.
+proxy, or a gateway with its own context path
+([Behind an API Gateway](import.md#behind-an-api-gateway)).
 
 ### `Could not reach ServiceNow: …`
 
-DNS, proxy, firewall or TLS. For a private CA, fill `ca_cert_chain` /
+DNS, proxy, firewall or TLS. For a private CA, fill `ca_cert_chain` or
 `ca_root_cert` instead of switching `verify_cert` off.
 
-### `429 … ServiceNow is rate limiting this account`
+### `429 from …: ServiceNow is rate limiting this account`
 
-A REST rate limit rule matched. The Syncer has already waited and retried
-three times (using `Retry-After`, at most 30 s per wait). Wait for the reset,
-lower `sysparm_limit`, or raise the limit of the rule (**System Web
-Services → REST → Rate Limit Rules**). Out of the box, no rule limits the
-Table API. See [Retries](export.md#retries-and-rate-limits).
+A REST rate limit rule matched, after three retries (see
+[Retries](export.md#retries-and-rate-limits)). Wait for the reset, lower
+`sysparm_limit`, or raise the limit of the rule (**System Web Services →
+REST → Rate Limit Rules**).
 
 ## Export
 
@@ -127,87 +99,52 @@ Table API. See [Retries](export.md#retries-and-rate-limits).
 No `snow_class` rule matched the host and the account has no
 `export_default_class`.
 
-### `More than one cmdb_ci_ip_switch has serial_number=…, nothing written`
+### `More than one … has …, nothing written.`
 
-An identifier field matched two CIs; the Syncer does not pick one. Merge or
-delete the duplicates in ServiceNow, or use an identifier that is unique,
-such as the default `correlation_id`. Duplicates typically come from earlier
-imports or from POSTs by other tools; the Table API does not deduplicate.
+An identifier field matched several CIs of the class. Merge or delete the
+duplicates in ServiceNow, or use an identifier that is unique, such as the
+default `correlation_id`.
 
-### `CI <sys_id> is of class cmdb_ci_netgear, the rules ask for cmdb_ci_ip_switch`
+### `CI … is of class …, the rules ask for ….`
 
-The host was exported before with another class (the `sys_id` is stored on
-the host), and now a `snow_class` rule asks for a different one. The Table
-API cannot change the class of a CI. Either fix the rule, or reclassify the
-CI in ServiceNow (**Configuration → CI Class Manager** or the
-`sys_class_name` field as admin), then run the export again.
+The message comes in two forms. `CI <sys_id> is of class <class>` means the
+host was exported before with another class (the `sys_id` is stored on the
+host). `CI <sys_id> with <field>=<value> is of class <class>` means no CI of
+the wanted class has this identifier value, but a CI of another class has.
+The Table API cannot change the class of a CI: fix the `snow_class` rule, or
+reclassify the CI in ServiceNow (**Configuration → CI Class Manager** or the
+`sys_class_name` field as admin) and run the export again.
 
-### `CI <sys_id> with serial_number=… is of class …, the rules ask for …`
+### `CI … was already written for … in this run, nothing written.`
 
-No CI of the class the rules ask for has this serial number (or other
-identifier value), but a CI of another class has (e.g. Discovery created the
-device as `cmdb_ci_netgear` and the rules ask for `cmdb_ci_ip_switch`). The
-export does not create a duplicate in the wrong class. Reclassify the CI in
-ServiceNow as above, or change the `snow_class` rule to the class the CI has.
-
-### `CI <sys_id> was already written for <host> in this run, nothing written…`
-
-Two hosts found the same CI in one run; the second one is not written.
-Typical causes:
-
-- An old host left over after a rename: the old host still has the stored
-  `sys_id`, the new one finds the CI by its serial. Set
-  `delete_host_if_not_found_on_import` on the import account (e.g. Netbox),
-  or archive the old host.
-- Two devices with the same serial number in Netbox: fix the serial numbers
-  in Netbox.
+Two hosts found the same CI in one run: an old host left over after a
+[rename](export.md#renames), or two devices with the same serial number.
+Set `delete_host_if_not_found_on_import` on the import account or archive
+the old host; fix duplicate serials at the source.
 
 ### A CI was created twice
 
-- The CI existed already but did not have the `correlation_id` the Syncer
-  looks for. With the default `export_identifier_fields` (`correlation_id`
-  only) nothing else is looked up. With `serial_number,correlation_id` the
-  serial number did not find it either: the device has no serial, or the
-  rules do not send `serial_number`.
+- The CI existed without the `correlation_id` the export looks for, and no
+  other identifier field found it, see
+  [Choosing Identifier Fields](export.md#choosing-identifier-fields).
 - The host was renamed, see below.
 - Two Syncer accounts export the same host: the default correlation id
   contains the account name.
-- A CI that came from ServiceNow was taken over by another import (no master
-  account) and exported as a Netbox host, see
-  [Loop Prevention](bidirectional.md#loop-prevention).
+- A CI that came from ServiceNow was taken over by another import and
+  exported as a Netbox host, see [Loop Prevention](bidirectional.md#loop-prevention).
 
 ### A renamed device gets a second CI
 
-A renamed device is a new host in the Syncer without a stored `sys_id`, and
-the default correlation id `<prefix><account>:<hostname>` no longer matches.
-With `serial_number` among the identifier fields, the export finds the CI by
-its serial number instead, renames it and, for a CI this account created,
-changes its `correlation_id` too. A second CI is created when that does not
-work:
-
-- `export_identifier_fields` (or a `snow_identifier_fields` rule) does not
-  contain `serial_number` (the default is `correlation_id` only; set
-  `serial_number,correlation_id`),
-- the device has no serial number in Netbox,
-- the rules do not send `serial_number` (check with `debug_host`).
-
-Retire or delete the second CI in ServiceNow by hand. For devices without a
-serial, a stable `snow_correlation_id` avoids it, set **before** the first
-export (see [Renames](export.md#renames)).
+A renamed device is a new host whose correlation id no longer matches, and
+the serial number did not find the CI. Causes and fixes are in
+[Renames](export.md#renames). Retire or delete the second CI by hand.
 
 ### Broken reference fields
 
 The CI shows an empty *Manufacturer* or *Location*, but the API returned
-201/200. ServiceNow stored the name you sent as raw text because no record
-with that name exists (or the name is ambiguous). Find such CIs:
-
-```text
-GET /api/now/table/cmdb_ci_ip_switch?sysparm_display_value=all
-    &sysparm_fields=name,manufacturer,location
-```
-
-A broken reference has a `value` but an empty `display_value`. Only send names
-that exist: map them in the rule as in
+201 or 200: no record with that name exists, or the name is ambiguous. Read
+the CIs with `sysparm_display_value=all`; a broken reference has a `value`
+but an empty `display_value`. Map the names as in
 [Netbox → ServiceNow](netbox_to_servicenow.md#reference-fields-manufacturer-and-location),
 or create the missing records first.
 
@@ -215,60 +152,45 @@ or create the missing records first.
 
 ServiceNow ignores a value without an error when:
 
-- a choice field (`install_status`, `operational_status`, `discovery_source`,
-  …) gets a value that is not in its choice list, or a label with the wrong
-  case (`installed` instead of `Installed`). On create the default is used, on
-  update the old value stays. Send the integer values.
+- a choice field gets a value not in its choice list, or a label with the
+  wrong case (`installed` instead of `Installed`). Send the integer values.
 - the user may not write the field: `company` needs admin by default.
 - the field does not exist on the class (e.g. `os_version` on
-  `cmdb_ci_ip_switch`; use `firmware_version`). On update the Syncer skips
-  fields the record does not have.
+  `cmdb_ci_ip_switch`; use `firmware_version`).
 
-`debug_host` shows what the rules produce; compare it with the CI in
-ServiceNow.
+`debug_host` shows what the rules produce; compare it with the CI.
 
 ### Every run updates the same fields
 
 The value the rule produces differs from both the stored value and the
-display value of the field: for example the label `Installed` for a choice
-field is compared fine, but a reference name that doesn't resolve, or a value
-ServiceNow normalises (trailing spaces, date formats), is written on every
-run. Check the field in `--dry-run` output and send exactly what ServiceNow
-stores.
+display value, e.g. a reference name that does not resolve, or a value
+ServiceNow normalises (trailing spaces, date formats). Check the field in the
+`--dry-run` output and send exactly what ServiceNow stores.
 
 ### A host is not exported
 
 - `ignore_host` matched or no rule produced outcomes: check with
   `./cmdbsyncer service_now debug_host <host>`.
-- The host comes from a ServiceNow account: these are never exported
-  (`--debug` shows `Skip <host>: imported from ServiceNow`).
-- The setting *ServiceNow: Export hosts* in the object filter of the account
-  excludes it.
+- The host comes from a ServiceNow account (`--debug` shows
+  `Skip <host>: imported from ServiceNow`).
+- The object filter of the account for *ServiceNow: Export hosts* excludes it.
 
 ## Import
 
 ### The import leaves CIs out
 
 `left out N created by this Syncer` counts CIs whose `correlation_id` starts
-with `<export_correlation_prefix><account>:` for one of the ServiceNow
-accounts of this Syncer. A CI with only the bare prefix is imported. To import them anyway, set
-`import_exclude_own_records` to `False`.
+with `<export_correlation_prefix><account>:` of a ServiceNow account of this
+Syncer, see [Import](import.md#cis-the-syncer-exported-itself). To import
+them anyway, set `import_exclude_own_records` to `False`.
 
-### `Managed by different master` / `Host … not saved: owned by master …`
+### `Managed by different master` or `Host … not saved: owned by master …`
 
 Another account with *Is Master* owns the host. That is intended in a
-[round trip](bidirectional.md); otherwise check which account should own
-it.
+[round trip](bidirectional.md); otherwise check which account should own it.
 
 ### Netbox devices set to *decommissioning* after a Netbox export
 
-The cleanup of the Netbox export sets the devices and VMs of its own account
-that it did not export in this run to *decommissioning*. It recognises them by
-the Netbox custom field `cmdbsyncer_id`, which must hold the id of the Netbox
-account. A missing custom field decommissions nothing (before 4.6 it
-decommissioned **all** devices the run did not export). A device set to
-*decommissioning* really carries the account's `cmdbsyncer_id` and was not
-exported: an `ignore_host` rule matched it, or its host is gone from the
-Syncer.
-
-See the [prerequisites](bidirectional.md#prerequisites).
+The cleanup of the Netbox export decommissions the devices of its account
+that it did not export, see the
+[prerequisites](bidirectional.md#prerequisites).

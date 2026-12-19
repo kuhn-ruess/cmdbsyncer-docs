@@ -18,11 +18,11 @@ the line under each field in the form explains it as well.
 
 ## Authentication
 
-| Field              | Default           | Description                                                                                                                                                                                                                                                                                                                                           |
-| :----------------- | :---------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth_type`        | `basic`           | <span class="since">Since 4.6</span> `basic`: username and password (HTTP Basic); the user needs *Web service access only* on instances with an enforced [Basic Auth Restriction](servicenow_setup.md#basic-auth-restriction). `oauth_client_credentials`: OAuth 2.0 client credentials grant. Any other value stops the run with `Unknown auth_type` |
-| `oauth_client_id`  | *(empty)*         | <span class="since">Since 4.6</span> Client ID of the OAuth application (**System OAuth → Application Registry**), only for `oauth_client_credentials`                                                                                                                                                                                                |
-| `oauth_token_path` | `/oauth_token.do` | <span class="since">Since 4.6</span> Path of the token endpoint behind the address. Change it only if a gateway publishes the token endpoint elsewhere                                                                                                                                                                                                |
+| Field              | Default           | Description                                                                                                                                                                                                                                               |
+| :----------------- | :---------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth_type`        | `basic`           | <span class="since">Since 4.6</span> `basic`: username and password (HTTP Basic). `oauth_client_credentials`: OAuth 2.0 client credentials grant. Any other value stops the run with `Unknown auth_type '<value>', use basic or oauth_client_credentials` |
+| `oauth_client_id`  | *(empty)*         | <span class="since">Since 4.6</span> Client ID of the OAuth application (**System OAuth → Application Registry**), only for `oauth_client_credentials`                                                                                                    |
+| `oauth_token_path` | `/oauth_token.do` | <span class="since">Since 4.6</span> Path of the token endpoint behind the address. Change it only if a gateway publishes the token endpoint elsewhere                                                                                                    |
 
 === "Basic auth"
 
@@ -50,8 +50,8 @@ With OAuth the Syncer requests a token once per run from
 secret in the form body) and sends it as `Authorization: Bearer …`. If
 ServiceNow answers 401 during the run, it fetches a new token once and
 repeats the request; a second 401 stops the run. The token request is also
-made in a dry run, as it changes nothing in ServiceNow. The ServiceNow side
-of both methods is described in [ServiceNow Setup](servicenow_setup.md).
+made in a dry run. The ServiceNow side of both methods is described in
+[ServiceNow Setup](servicenow_setup.md).
 
 ## Connection
 
@@ -66,17 +66,17 @@ of both methods is described in [ServiceNow Setup](servicenow_setup.md).
 
 ## Import
 
-| Field                        | Default          | Description                                                                                                                                                                                                                                                  |
-| :--------------------------- | :--------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tables`                     | `cmdb_ci_server` | Comma-separated tables imported as hosts. Every CI class is a table of its own, so several classes are several tables, e.g. `cmdb_ci_linux_server, cmdb_ci_win_server`. Each one is read on its own, the hosts of all of them are imported together          |
-| `hostname_field`             | `name`           | Record field used as the hostname. A record with nothing in it is skipped                                                                                                                                                                                    |
-| `rewrite_hostname`           | *(empty)*        | Jinja template for the hostname, with `HOSTNAME` and every field of the record, e.g. `{{ HOSTNAME }}{% if fqdn %}.{{ fqdn }}{% endif %}`                                                                                                                     |
-| `sysparm_query`              | *(empty)*        | [Encoded query](https://docs.servicenow.com/bundle/latest-platform-user-interface/page/use/using-lists/concept/c_EncodedQueryStrings.html) limiting the records, e.g. `operational_status=1`                                                                 |
-| `sysparm_fields`             | *(empty)*        | Comma-separated field list. Empty reads every field. The `hostname_field` and the fields `rewrite_hostname` reads are always read to name the host; they become labels only when the list contains them                                                      |
-| `sysparm_display_value`      | `true`           | `true`: readable values (a reference shows its name), `false`: raw values and sys_ids, `all`: both                                                                                                                                                           |
-| `sysparm_limit`              | `1000`           | Records per request while paging. Empty sends no limit and reads a table in one request; the instance's own limit then applies                                                                                                                               |
-| `import_exclude_own_records` | `True`           | <span class="since">Since 4.6</span> Leave out the CIs the exports of this Syncer created (`correlation_id` starting with `<export_correlation_prefix><account>:` of one of its ServiceNow accounts), see [Import](import.md#cis-the-syncer-exported-itself) |
-| `compare_exclude_accounts`   | *(empty)*        | Accounts whose hosts **Compare with Syncer** leaves out, set from Query Table                                                                                                                                                                                |
+| Field                        | Default          | Description                                                                                                                                                                                                                                         |
+| :--------------------------- | :--------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tables`                     | `cmdb_ci_server` | Comma separated tables imported as hosts. Every CI class is a table of its own, so several classes are several tables, e.g. `cmdb_ci_linux_server, cmdb_ci_win_server`. Each one is read on its own, the hosts of all of them are imported together |
+| `hostname_field`             | `name`           | Record field used as the hostname. A record with nothing in it is skipped                                                                                                                                                                           |
+| `rewrite_hostname`           | *(empty)*        | Jinja template for the hostname, with `HOSTNAME` and every field of the record, e.g. `{{ HOSTNAME }}{% if fqdn %}.{{ fqdn }}{% endif %}`                                                                                                            |
+| `sysparm_query`              | *(empty)*        | [Encoded query](https://docs.servicenow.com/bundle/latest-platform-user-interface/page/use/using-lists/concept/c_EncodedQueryStrings.html) limiting the records, e.g. `operational_status=1`                                                        |
+| `sysparm_fields`             | *(empty)*        | Comma separated field list. Empty reads every field. The `hostname_field` and the fields `rewrite_hostname` reads are always read to name the host; they become labels only when the list contains them                                             |
+| `sysparm_display_value`      | `true`           | `true`: readable values (a reference shows its name), `false`: raw values and sys_ids, `all`: both                                                                                                                                                  |
+| `sysparm_limit`              | `1000`           | Records per request while paging. Empty sends no limit and reads a table in one request; the instance's own limit then applies                                                                                                                      |
+| `import_exclude_own_records` | `True`           | <span class="since">Since 4.6</span> Leave out the CIs the exports of this Syncer created, see [Import](import.md#cis-the-syncer-exported-itself)                                                                                                   |
+| `compare_exclude_accounts`   | *(empty)*        | Accounts whose hosts **Compare with Syncer** leaves out, set from Query Table                                                                                                                                                                       |
 
 ### Child tables (inventorize)
 
@@ -94,25 +94,17 @@ Details: [Network Adapters and Databases of a Server](import.md#network-adapters
 
 ## Export
 
-| Field                       | Default          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| :-------------------------- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `export_default_class`      | `cmdb_ci_server` | <span class="since">Since 4.6</span> CI class (table) of a host no `snow_class` rule sets one for, e.g. `cmdb_ci_netgear`. Empty, and no rule sets a class: the host fails with `No CI class`                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `export_identifier_fields`  | `correlation_id` | <span class="since">Since 4.6</span> Fields an existing CI is looked up by when the host has no stored `sys_id`, comma separated, tried in order. Fields without a value for the host are skipped. The default only ever finds CIs this account created. With `serial_number,correlation_id` a device is found by its serial number first, so a renamed device keeps its CI, but a CI of another source (Discovery, SCCM) with the same serial is written too. The `correlation_id` of a CI found this way is only set when it is empty or was created by this account. See [Matching](export.md#how-the-export-finds-an-existing-ci) |
-| `export_correlation_prefix` | `cmdbsyncer:`    | <span class="since">Since 4.6</span> Start of the `correlation_id` of a created CI: `<prefix><account>:<hostname>`. Use the same prefix on **all** ServiceNow accounts of this Syncer; the import's own-record check matches on `<prefix><account>:` of every ServiceNow account. The name of an exporting account must not contain `:`, the export refuses to run otherwise                                                                                                                                                                                                                                                          |
+| Field                       | Default          | Description                                                                                                                                                                                                                                                                                                                                                                  |
+| :-------------------------- | :--------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `export_default_class`      | `cmdb_ci_server` | <span class="since">Since 4.6</span> CI class (table) of a host no `snow_class` rule sets one for, e.g. `cmdb_ci_netgear`. Empty, and no rule sets a class: the host fails with `No CI class: set export_default_class or a snow_class rule`                                                                                                                                 |
+| `export_identifier_fields`  | `correlation_id` | <span class="since">Since 4.6</span> Fields an existing CI is looked up by when the host has no stored `sys_id`, comma separated, tried in order. See [How the Export Finds an Existing CI](export.md#how-the-export-finds-an-existing-ci)                                                                                                                                   |
+| `export_correlation_prefix` | `cmdbsyncer:`    | <span class="since">Since 4.6</span> Start of the `correlation_id` of a created CI: `<prefix><account>:<hostname>`. Use the same prefix on **all** ServiceNow accounts of this Syncer; the import's own-record check matches on `<prefix><account>:` of every ServiceNow account. The name of an exporting account must not contain `:`, the export refuses to run otherwise |
 
 The export also honours the account's **Object Filter** for the job
 *ServiceNow: Export hosts* (see
 [Extra Plugin Options](../basics/accounts.md#extra-plugin-options)).
 
-## One Account or Two?
-
-One account can import and export. For a [bidirectional setup](bidirectional.md)
-two accounts are clearer and safer:
-
-| Account            | Role          | Is Master | Purpose                                                                                            |
-| :----------------- | :------------ | :-------- | :------------------------------------------------------------------------------------------------- |
-| e.g. `snow-export` | Export target | off       | `service_now export_hosts`: Netbox devices to ServiceNow                                           |
-| e.g. `snow-import` | Main source   | **on**    | `service_now import_hosts`: CIs that exist only in ServiceNow, `import_exclude_own_records = True` |
-
-Both use the same integration user (or OAuth application) and the same
+One account can import and export. For a bidirectional setup, two accounts
+(an export target and a master import account) are clearer, see
+[Bidirectional Sync](bidirectional.md#accounts). Both use the same
 `export_correlation_prefix`.

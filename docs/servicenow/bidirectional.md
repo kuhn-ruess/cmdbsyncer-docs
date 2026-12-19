@@ -5,8 +5,9 @@
 The [Netbox → ServiceNow](netbox_to_servicenow.md) export covers devices
 that Netbox knows. This page adds the way back: CIs that exist **only in
 ServiceNow** (created by hand, by Discovery or by another tool) are
-imported into the Syncer and created as devices in Netbox. Netbox then knows
-them too, with a reference to the CI.
+imported into the Syncer and created as devices in Netbox, with a reference
+to the CI. The guards against loops are listed in
+[Loop Prevention](#loop-prevention).
 
 ```mermaid
 flowchart LR
@@ -16,27 +17,22 @@ flowchart LR
     S -- "4 netbox export_devices<br/>(only hosts from ServiceNow)" --> NB
 ```
 
-The difficulty is not the data, it is **loops**: a device created in Netbox
-from a CI comes back with the next Netbox import, and must neither become a
-second CI in ServiceNow nor be fought over by the two imports. The setup
-below prevents that on several levels.
-
 ## Prerequisites
 
 !!! warning "Netbox custom field `cmdbsyncer_id`"
     The Netbox device export marks every device it creates with the custom
-    field `cmdbsyncer_id` (the id of the Netbox account). Its cleanup step
-    sets every device of the account that it did not export in this run to
+    field `cmdbsyncer_id` (the id of the Netbox account). Its cleanup sets
+    every device and VM of the account that it did not export in this run to
     **decommissioning**, and recognises the account's devices by that custom
-    field. Without the custom field, nothing is cleaned up.
+    field. A device set to *decommissioning* carries the account's
+    `cmdbsyncer_id` and was not exported: an `ignore_host` rule matched it,
+    or its host is gone from the Syncer. Without the custom field, nothing is
+    cleaned up; before 4.6 the cleanup then decommissioned **all** devices
+    the run did not export.
 
-    Create the custom field **before the first** `netbox export_devices`
-    run: **Customization → Custom Fields → Add**, name `cmdbsyncer_id`,
-    type *Text*, object types *DCIM > Device* (and *Virtualization > Virtual
-    machine* if you export VMs).
-
-    Before 4.6 the cleanup set **all** devices the run did not export to
-    *decommissioning* when the custom field was missing.
+    Create it **before the first** `netbox export_devices` run under
+    **Customization → Custom Fields → Add**, as in the table below
+    (*Virtualization > Virtual machine* too if you export VMs).
 
 !!! warning "`ignore_host` in Netbox device rules"
     This setup relies on a Netbox device rule with `ignore_host` to keep all
@@ -62,9 +58,9 @@ below prevents that on several levels.
 | `snow-export` | ServiceNow | Export target             | off       | see [Netbox → ServiceNow](netbox_to_servicenow.md)                                                                                                                |
 | `snow-import` | ServiceNow | Main source               | **on**    | `tables` = the classes to read back (e.g. `cmdb_ci_ip_switch`), `import_exclude_own_records = True`, `sysparm_display_value = true`, optionally a `sysparm_query` |
 
-Both ServiceNow accounts use the same `export_correlation_prefix`
-(default `cmdbsyncer:`). For the import account, `cmdb_read` is enough on the
-ServiceNow side, but it can use the same integration user as the export.
+Both ServiceNow accounts use the same `export_correlation_prefix`. The
+import account needs only `cmdb_read`, but can use the same integration user
+as the export.
 
 ## Step 1: Import from ServiceNow
 
@@ -78,14 +74,11 @@ Process Object: sw-manual-01
  -- Imported 1 objects from cmdb_ci_ip_switch, left out 17 created by this Syncer
 ```
 
-The 17 switches the export created carry `correlation_id = cmdbsyncer:…` and
-are left out (see [Import](import.md#cis-the-syncer-exported-itself)). The
-manual CI becomes a host of `snow-import`, with all CI fields as labels,
-among them `sys_id`, `serial_number`, `model_number`, `manufacturer` (display
-value) and `ip_address`.
-
-This host is **never exported to ServiceNow**: the export skips hosts of
-ServiceNow accounts (`--debug` shows `Skip sw-manual-01: imported from ServiceNow`).
+The 17 switches the export created are left out (see
+[Import](import.md#cis-the-syncer-exported-itself)). The manual CI becomes a
+host of `snow-import` with all CI fields as labels, among them `sys_id`,
+`serial_number`, `model_number`, `manufacturer` (display value) and
+`ip_address`. The ServiceNow export skips this host.
 
 ## Step 2: Netbox Device Rules
 
@@ -113,8 +106,7 @@ information. The Netbox export creates missing device types, manufacturers,
 roles and sites itself (see [DCIM Devices](../netbox/devices.md)).
 
 Rule 10 is required: without it, **every** host, including all devices that
-came from Netbox, would be written back to Netbox (see
-[Prerequisites](#prerequisites)).
+came from Netbox, is written back to Netbox.
 
 ## Step 3: Export to Netbox
 
@@ -159,22 +151,19 @@ Run the jobs in this order, e.g. as one [cron group](../basics/cron.md):
 1. `service_now import_hosts snow-import`: CIs only ServiceNow knows
 1. `netbox export_devices netbox`: those CIs to Netbox
 
-Running the ServiceNow export before the ServiceNow import means a device
-deleted from the Syncer can never be mistaken for a ServiceNow-only CI: the
-import leaves out everything the export created anyway. Run as cron jobs, a
-failed step is recorded in its log entry; watch the log entries. Run from a
-script, `service_now export_hosts` exits with 1 when it failed or a host had
-an error (see [Export](export.md#output-and-errors)).
+The import leaves out everything the export created, so a device deleted
+from the Syncer is never mistaken for a CI only ServiceNow knows. A failed
+step is recorded in its log entry; run from a script, the
+[exit code](export.md#output-and-errors) of `service_now export_hosts` tells.
 
 ## Things to Know
 
 - **Deleting.** Nothing is deleted in either direction. A CI deleted in
-  ServiceNow disappears from the next ServiceNow import; its Netbox device
-  stays until the Netbox export's cleanup sets it to *decommissioning*
-  (because it is no longer exported).
+  ServiceNow disappears from the next ServiceNow import; the Netbox export's
+  cleanup then sets its device to *decommissioning*.
 - **Changes in Netbox to a ServiceNow-owned device** are overwritten by the
   next Netbox export with the values from the CI, for the fields rule 20 sets.
 - **Renames.** A CI renamed in ServiceNow becomes a new host and a new Netbox
   device; the old device is set to *decommissioning* by the cleanup.
 - **Scope.** Restrict `snow-import` to the classes (`tables`) and records
-  (`sysparm_query`) you really want in Netbox.
+  (`sysparm_query`) you want in Netbox.

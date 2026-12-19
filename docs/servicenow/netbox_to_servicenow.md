@@ -2,21 +2,13 @@
 
 <span class="since">Since 4.6</span>
 
-This page is a worked example: Netbox network devices (switches, routers and
-firewalls) are exported as CIs into ServiceNow. Adapt the rule set to your
-own roles, statuses and fields.
-
-What it does:
-
-- Only devices with a network role are exported; servers and VMs stay out
-  (in most CMDBs, Discovery or SCCM own them).
-- The CI class follows the Netbox role: `cmdb_ci_ip_switch`,
-  `cmdb_ci_ip_router`, `cmdb_ci_ip_firewall`.
-- Serial, asset tag, model, manufacturer, primary IPv4, description,
-  software version and a back link to Netbox are written to the CI.
-- The Netbox status is mapped to `install_status` and `operational_status`.
-- Devices that came **from** ServiceNow (see [Bidirectional Sync](bidirectional.md))
-  are never sent back.
+A worked example: Netbox network devices are exported as CIs into
+ServiceNow. Only devices with a network role are exported, the CI class
+follows the Netbox role (`cmdb_ci_ip_switch`, `cmdb_ci_ip_router`,
+`cmdb_ci_ip_firewall`), the Netbox status is mapped to `install_status` and
+`operational_status`, and devices that came from ServiceNow (see
+[Bidirectional Sync](bidirectional.md)) are not sent back. Adapt the rule set
+to your own roles, statuses and fields.
 
 The examples use a Netbox account named `netbox` and a ServiceNow account
 named `snow-export`.
@@ -36,15 +28,14 @@ named `snow-export`.
   export_correlation_prefix  cmdbsyncer:
   ```
 
-  With these identifier fields (the default is `correlation_id` only) a
-  device is found by its serial number first, so a renamed device keeps its
-  CI, and CIs that already exist with the same serial (Discovery, manual) are
-  adopted. See
-  [Choosing identifier fields](export.md#how-the-export-finds-an-existing-ci).
+  `serial_number,correlation_id` keeps the CI of a renamed device and adopts
+  existing CIs with the same serial, see
+  [Choosing Identifier Fields](export.md#choosing-identifier-fields) and
+  [Variations](#variations).
 - On the Netbox account, `delete_host_if_not_found_on_import` (e.g.
   `source_account_name:netbox`, see
-  [Global Options](../basics/accounts.md#global-options)), so the old host of
-  a renamed device disappears from the Syncer with the next Netbox import.
+  [Global Options](../basics/accounts.md#global-options)), see
+  [Renames](export.md#renames).
 
 ## Step 1: Flatten the Netbox Labels
 
@@ -53,8 +44,8 @@ nested objects (`role`, `status`, `site`, `device_type`, `primary_ip4`, …)
 as lists of `[key, value]` pairs, and `custom_fields` as a dict. Jinja's
 `dict()` turns such a list back into a mapping: `{{ dict(role).slug }}`.
 
-Rather than repeating that in every rule, one rewrite rule creates plain
-attributes once. **Modules → ServiceNow → Rewrite Attributes → Create**:
+One rewrite rule creates plain attributes once.
+**Modules → ServiceNow → Rewrite Attributes → Create**:
 
 - Name: `flatten Netbox labels`
 - Condition: `SOURCE_ACCOUNT` equal `netbox`
@@ -92,7 +83,7 @@ and the sort order of the first column.
 | 30        | class switch                | `nb_role` in list `access-switch,core-switch`                         | `snow_class` = `cmdb_ci_ip_switch`, `snow_field` = `device_type:switch`     |
 | 40        | class router                | `nb_role` equal `router`                                              | `snow_class` = `cmdb_ci_ip_router`, `snow_field` = `device_type:router`     |
 | 50        | class firewall              | `nb_role` equal `firewall`                                            | `snow_class` = `cmdb_ci_ip_firewall`, `snow_field` = `device_type:firewall` |
-| 60        | core fields                 | *(none)*                                                              | see [below](#core-fields)                                                   |
+| 60        | core fields                 | *(none)*                                                              | see [Core Fields](#core-fields)                                             |
 | 70 to 130 | status *X*                  | `nb_status` equal *X*                                                 | see [Status Mapping](#status-mapping)                                       |
 
 Every network role maps to a class, so `export_default_class` is only a
@@ -111,23 +102,20 @@ ip_address:{{ nb_ip4 }}
 short_description:{{ description or '' }}
 firmware_version:{{ custom_fields.sw_version or '' }}
 discovery_source:NetBox
-comments:NetBox device {{ id }} | site {{ nb_site | default('-') }}{% if nb_location is defined %} / {{ nb_location }}{% endif %} | role {{ nb_role }} | platform {{ nb_platform | default('-') }} | {{ display_url }}
+comments:NetBox device {{ id }} | site {{ nb_site | default('') }}{% if nb_location is defined %} / {{ nb_location }}{% endif %} | role {{ nb_role }} | platform {{ nb_platform | default('') }} | {{ display_url }}
 ```
 
-| ServiceNow field    | From Netbox                             | Notes                                                                                                           |
-| :------------------ | :-------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
-| `name`              | device name                             | set automatically                                                                                               |
-| `correlation_id`    | *(none)*                                | set automatically: `cmdbsyncer:snow-export:<device name>`                                                       |
-| `serial_number`     | `serial`                                | `or ''` keeps the text `None` out; first identifier field, finds the CI after a rename                          |
-| `asset_tag`         | `asset_tag`                             |                                                                                                                 |
-| `model_number`      | device type model                       | free text; `model_id` would be a reference to `cmdb_model`                                                      |
-| `manufacturer`      | device type manufacturer                | mapped to existing `core_company` names, see below                                                              |
-| `ip_address`        | primary IPv4                            | without prefix length                                                                                           |
-| `short_description` | `description`                           |                                                                                                                 |
-| `firmware_version`  | custom field `sw_version`               | the netgear classes have no `os_version`                                                                        |
-| `discovery_source`  | *(none)*                                | needs the [`NetBox` choice](servicenow_setup.md#5-optional-discovery-source-netbox); else use `Other Automated` |
-| `comments`          | id, site, location, role, platform, URL | the way back to the Netbox device                                                                               |
-| `device_type`       | role                                    | set by the class rules                                                                                          |
+| ServiceNow field   | From Netbox                             | Notes                                                                                                           |
+| :----------------- | :-------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
+| `name`             | device name                             | set automatically                                                                                               |
+| `correlation_id`   | *(none)*                                | set automatically: `cmdbsyncer:snow-export:<device name>`                                                       |
+| `serial_number`    | `serial`                                | `or ''` keeps the text `None` out; first identifier field, finds the CI after a rename                          |
+| `model_number`     | device type model                       | free text; `model_id` would be a reference to `cmdb_model`                                                      |
+| `manufacturer`     | device type manufacturer                | mapped to existing `core_company` names, see below                                                              |
+| `firmware_version` | custom field `sw_version`               | the netgear classes have no `os_version`                                                                        |
+| `discovery_source` | *(none)*                                | needs the [`NetBox` choice](servicenow_setup.md#5-optional-discovery-source-netbox); else use `Other Automated` |
+| `comments`         | id, site, location, role, platform, URL | the way back to the Netbox device                                                                               |
+| `device_type`      | role                                    | set by the class rules                                                                                          |
 
 Netbox custom fields are under `custom_fields`, e.g.
 `{{ custom_fields.sw_version }}`. Any other custom field works the same way.
@@ -139,9 +127,7 @@ Since Netbox 4.7 a selection custom field comes as value and label, e.g.
     `serial_number:{{ serial or '' }}` sends an empty string when the device
     has no serial, which clears the field in ServiceNow: Netbox is the
     source. If ServiceNow should keep its value in that case, write
-    `{% if serial %}serial_number:{{ serial }}{% endif %}` instead. Either
-    way, a device without a serial is matched by its `correlation_id` only,
-    and a rename creates a new CI for it.
+    `{% if serial %}serial_number:{{ serial }}{% endif %}` instead.
 
 ### Status Mapping
 
@@ -158,27 +144,26 @@ One rule per Netbox status, condition `nb_status` equal the status, two
 | inventory       | 6 In Stock        | 5 Ready              | `install_status:6`, `operational_status:5` |
 | decommissioning | 7 Retired         | 6 Retired            | `install_status:7`, `operational_status:6` |
 
-Send the integer values: ServiceNow also accepts the labels, but only with
-the exact case, and ignores a wrong value **without an error**. The choice
-lists of your instance may differ, check them with
+Send the integer values: labels only work with the exact case, and a wrong
+value is ignored **without an error**. The choice lists of your instance may
+differ, check them with
 `GET /api/now/table/sys_choice?sysparm_query=name=cmdb^ORname=cmdb_ci^elementINinstall_status,operational_status^language=en&sysparm_fields=element,value,label`.
 
-The mapping is a proposal; `offline` could just as well be `3 In Maintenance`.
+The mapping is a proposal; `offline` could also be `3 In Maintenance`.
 Mapping `decommissioning` to *Retired* is the only way the export retires a
-CI: it does not retire CIs of hosts that disappear.
+CI.
 
 ## Reference Fields: Manufacturer and Location
 
-Reference fields point to records of other tables. ServiceNow resolves a name
-sent by the Table API to the matching record: `manufacturer:Cisco` becomes
-the `sys_id` of the company *Cisco*. An **unknown name is stored as plain
-text in the reference column**: the CI shows an empty manufacturer, the API
-answers 201 as if all was fine, and no company is created.
+ServiceNow resolves a name sent to a reference field to the matching record:
+`manufacturer:Cisco` becomes the `sys_id` of the company *Cisco*. An
+**unknown name is stored as plain text in the reference column**: the CI
+shows an empty manufacturer, the API answers 201, and no company is created.
+The export does no lookups of its own.
 
 **Manufacturer.** The template maps the Netbox manufacturer names to
 `core_company` names that exist in ServiceNow, and sets no manufacturer for
-names not in the map. Extend the map, or
-create the missing companies in ServiceNow first.
+names not in the map. Extend the map, or create the missing companies first.
 
 **Location is not sent.** Netbox sites and locations rarely exist with the
 same names in `cmn_location`, and every unknown name would be a broken
@@ -189,8 +174,8 @@ To fill `location`, map the sites to existing locations the same way:
 {% set l = {'DC1': 'Data Center 1', 'HQ': 'Headquarters'}.get(nb_site) %}{% if l %}location:{{ l }}{% endif %}
 ```
 
-`company` cannot be set by the integration user at all: its write ACL allows
-only admins by default, and ServiceNow drops the value silently.
+`company` cannot be set by the integration user, see
+[Check the CI Classes](servicenow_setup.md#6-check-the-ci-classes-and-fields).
 
 ## Step 3: Check, Dry Run, Export
 
@@ -205,23 +190,7 @@ only admins by default, and ServiceNow drops the value silently.
 ./cmdbsyncer service_now export_hosts snow-export
 ```
 
-A created CI, as ServiceNow shows it:
-
-| Field                               | Value                                        |
-| :---------------------------------- | :------------------------------------------- |
-| Class                               | IP Switch                                    |
-| Name                                | `sw-acc-04`                                  |
-| Serial number                       | `SN0000000004`                               |
-| Model number                        | `CX 6300M`                                   |
-| Manufacturer                        | Hewlett-Packard                              |
-| IP Address                          | `192.0.2.16`                                 |
-| Install Status / Operational status | On Order / Non-Operational (Netbox: planned) |
-| Device type                         | Switch                                       |
-| Firmware version                    | `10.99.0001`                                 |
-| Discovery source                    | NetBox                                       |
-| Correlation ID                      | `cmdbsyncer:snow-export:sw-acc-04`           |
-
-and in *Comments*:
+The `comments` field of a created CI:
 
 ```text
 NetBox device 6 | site HQ / Building B | role access-switch | platform ArubaOS-CX | https://netbox.example.com/dcim/devices/6/
@@ -232,17 +201,11 @@ this order (see [Schedule](bidirectional.md#schedule)).
 
 ## Variations
 
-- **Only own CIs.** The identifier fields of this example,
-  `serial_number,correlation_id`, adopt CIs that already exist with the same
-  serial number (Discovery, manual): they are updated with the fields of the
-  rules, including `name`, and keep their own `correlation_id` if they have
-  one. To touch only CIs this account created, leave
-  `export_identifier_fields` at its default `correlation_id`. A renamed
-  device then gets a new CI, unless a stable
-  `snow_correlation_id` = `cmdbsyncer:snow-export:nb-{{ id }}` is added to
-  rule 60 before the first export (see
-  [Renames](export.md#renames)).
+- **Only own CIs.** Leave `export_identifier_fields` at its default
+  `correlation_id`, and add a stable `snow_correlation_id`, e.g.
+  `cmdbsyncer:snow-export:nb-{{ id }}`, to rule 60 before the first export
+  (see [Renames](export.md#renames)).
 - **More classes.** Servers or VMs need their own classes
   (`cmdb_ci_linux_server`, `cmdb_ci_vmware_instance`, …), conditions and
-  fields (`os`, `os_version`, `cpu_count`, `ram`, …) and a clear
-  decision about which tool owns those CIs.
+  fields (`os`, `os_version`, `cpu_count`, `ram`, …) and a decision about
+  which tool owns those CIs.
