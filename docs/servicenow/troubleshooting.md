@@ -1,8 +1,10 @@
 # Troubleshooting
 
+<span class="since">Since 4.6</span>
+
 Messages of the ServiceNow module, what causes them and how to fix them. In
 an export, an error of a single host is printed as
-` Error in process: <message>` and stored in the log entry of the run
+`Error in process: <message>` and stored in the log entry of the run
 (**Log → Entries**, detail `export_error <host>`); the run goes on with the
 next host. A refused login stops the run.
 
@@ -52,13 +54,13 @@ order:
 
 1. The system property
    `glide.oauth.inbound.client.credential.grant_type.enabled` exists and is
-   `true` — it **does not exist on a new instance**
+   `true`. It **does not exist on a new instance**
    ([Setup 4.1](servicenow_setup.md#41-enable-the-client-credentials-grant)).
-2. Client id in `oauth_client_id`, client secret in the **password** field of
+1. Client id in `oauth_client_id`, client secret in the **password** field of
    the account.
-3. The OAuth application is active, has *Default Grant type* = *Client
+1. The OAuth application is active, has *Default Grant type* = *Client
    Credentials* and an **OAuth Application User**.
-4. `oauth_token_path` is right (default `/oauth_token.do`; behind a gateway it
+1. `oauth_token_path` is right (default `/oauth_token.do`; behind a gateway it
    may differ).
 
 The token is fetched even in a dry run, so a dry run tests the OAuth setup.
@@ -76,7 +78,7 @@ The user has no read role for the table. Assign `sn_cmdb_editor` (export) or
 
 ### `403 … Operation Failed – ACL Exception Insert Failed due to security constraints`
 
-The user can read but not create CIs — typically only `cmdb_read` or
+The user can read but not create CIs, typically with only `cmdb_read` or
 `sn_cmdb_user`. Assign `sn_cmdb_editor`. If the user already has `sn_cmdb_editor`
 and the instance was upgraded from Xanadu or Yokohama, see
 [Upgraded Instances](servicenow_setup.md#upgraded-instances-cmdb-roles). The same message with *Update*
@@ -128,9 +130,9 @@ No `snow_class` rule matched the host and the account has no
 ### `More than one cmdb_ci_ip_switch has serial_number=…, nothing written`
 
 An identifier field matched two CIs; the Syncer does not pick one. Merge or
-delete the duplicates in ServiceNow, or use an identifier that is unique
-(`correlation_id` first). Duplicates typically come from earlier imports or
-from POSTs by other tools — the Table API does not deduplicate.
+delete the duplicates in ServiceNow, or use an identifier that is unique,
+such as the default `correlation_id`. Duplicates typically come from earlier
+imports or from POSTs by other tools; the Table API does not deduplicate.
 
 ### `CI <sys_id> is of class cmdb_ci_netgear, the rules ask for cmdb_ci_ip_switch`
 
@@ -143,8 +145,8 @@ CI in ServiceNow (**Configuration → CI Class Manager** or the
 ### `CI <sys_id> with serial_number=… is of class …, the rules ask for …`
 
 No CI of the class the rules ask for has this serial number (or other
-identifier value), but a CI of another class has — e.g. Discovery created the
-device as `cmdb_ci_netgear` and the rules ask for `cmdb_ci_ip_switch`. The
+identifier value), but a CI of another class has (e.g. Discovery created the
+device as `cmdb_ci_netgear` and the rules ask for `cmdb_ci_ip_switch`). The
 export does not create a duplicate in the wrong class. Reclassify the CI in
 ServiceNow as above, or change the `snow_class` rule to the class the CI has.
 
@@ -163,9 +165,10 @@ Typical causes:
 ### A CI was created twice
 
 - The CI existed already but did not have the `correlation_id` the Syncer
-  looks for, and the serial number did not find it either: the device has no
-  serial, the rules do not send `serial_number`, or `export_identifier_fields`
-  was set to `correlation_id` only.
+  looks for. With the default `export_identifier_fields` (`correlation_id`
+  only) nothing else is looked up. With `serial_number,correlation_id` the
+  serial number did not find it either: the device has no serial, or the
+  rules do not send `serial_number`.
 - The host was renamed, see below.
 - Two Syncer accounts export the same host: the default correlation id
   contains the account name.
@@ -183,14 +186,15 @@ changes its `correlation_id` too. A second CI is created when that does not
 work:
 
 - `export_identifier_fields` (or a `snow_identifier_fields` rule) does not
-  contain `serial_number` — the default is `correlation_id` only, set
-  `serial_number,correlation_id`,
+  contain `serial_number` (the default is `correlation_id` only; set
+  `serial_number,correlation_id`),
 - the device has no serial number in Netbox,
 - the rules do not send `serial_number` (check with `debug_host`).
 
 Retire or delete the second CI in ServiceNow by hand. For devices without a
 serial, a stable `snow_correlation_id` avoids it, set **before** the first
 export (see [Renames](export.md#renames)).
+
 ### Broken reference fields
 
 The CI shows an empty *Manufacturer* or *Location*, but the API returned
@@ -203,9 +207,9 @@ GET /api/now/table/cmdb_ci_ip_switch?sysparm_display_value=all
 ```
 
 A broken reference has a `value` but an empty `display_value`. Only send names
-that exist — map them in the rule as in
-[Netbox → ServiceNow](netbox_to_servicenow.md#reference-fields-manufacturer-and-location)
-— or create the missing records first.
+that exist: map them in the rule as in
+[Netbox → ServiceNow](netbox_to_servicenow.md#reference-fields-manufacturer-and-location),
+or create the missing records first.
 
 ### A field is not written, no error
 
@@ -215,7 +219,7 @@ ServiceNow ignores a value without an error when:
   …) gets a value that is not in its choice list, or a label with the wrong
   case (`installed` instead of `Installed`). On create the default is used, on
   update the old value stays. Send the integer values.
-- the user may not write the field — `company` needs admin by default.
+- the user may not write the field: `company` needs admin by default.
 - the field does not exist on the class (e.g. `os_version` on
   `cmdb_ci_ip_switch`; use `firmware_version`). On update the Syncer skips
   fields the record does not have.
@@ -241,19 +245,13 @@ stores.
 - The setting *ServiceNow: Export hosts* in the object filter of the account
   excludes it.
 
-### Secrets in the log of a dry run
-
-A dry run logs the body of every request it would send. In some versions this
-included the OAuth token request, with the client secret in clear text. Check
-the log of a dry run with OAuth once and, if the secret shows, use dry runs
-with basic auth or update.
-
 ## Import
 
 ### The import leaves CIs out
 
 `left out N created by this Syncer` counts CIs whose `correlation_id` starts
-with `export_correlation_prefix`. To import them anyway, set
+with `<export_correlation_prefix><account>:` for one of the ServiceNow
+accounts of this Syncer. A CI with only the bare prefix is imported. To import them anyway, set
 `import_exclude_own_records` to `False`.
 
 ### `Managed by different master` / `Host … not saved: owned by master …`
@@ -267,16 +265,10 @@ it.
 The cleanup of the Netbox export sets the devices and VMs of its own account
 that it did not export in this run to *decommissioning*. It recognises them by
 the Netbox custom field `cmdbsyncer_id`, which must hold the id of the Netbox
-account:
-
-- **Older cmdbsyncer versions** without the cleanup fix filter only in Netbox.
-  If the custom field `cmdbsyncer_id` does not exist, Netbox ignores the
-  filter and the cleanup decommissions **all** devices the run did not
-  export. Create the custom field before the first Netbox export.
-- **Versions with the fix** also check `cmdbsyncer_id` against the account id
-  themselves; a missing custom field no longer decommissions anything. A
-  device set to *decommissioning* then really carries the account's
-  `cmdbsyncer_id` and was not exported: an `ignore_host` rule matched it, or
-  its host is gone from the Syncer.
+account. A missing custom field decommissions nothing (before 4.6 it
+decommissioned **all** devices the run did not export). A device set to
+*decommissioning* really carries the account's `cmdbsyncer_id` and was not
+exported: an `ignore_host` rule matched it, or its host is gone from the
+Syncer.
 
 See the [prerequisites](bidirectional.md#prerequisites).

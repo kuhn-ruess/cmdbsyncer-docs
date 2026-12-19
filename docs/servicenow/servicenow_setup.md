@@ -1,39 +1,40 @@
 # ServiceNow Setup
 
+<span class="since">Since 4.6</span>
+
 This page lists everything a ServiceNow administrator has to prepare before
-the Syncer can import and export CIs. It was worked out and tested on a
-ServiceNow Personal Developer Instance (releases *Brazil* and *Australia*;
-the CI classes, fields, choices and the OAuth setup are the same in both). Menu paths are the
-standard navigator paths of the Next Experience UI (**All** menu); every step
-also has its REST equivalent, which is handy for scripted or repeated setups.
+the Syncer can import and export CIs. It applies to the releases *Brazil* and
+*Australia*. Menu paths are the standard navigator paths of the Next
+Experience UI (**All** menu); every step also has its REST equivalent for
+scripted or repeated setups.
 
 `https://<instance>.service-now.com` stands for the base URL of your instance.
 
 ## Checklist
 
-| # | Step | Needed for |
-| :-- | :--- | :--------- |
-| 1 | [Integration user](#1-create-the-integration-user) with *Web service access only* | always (required for basic auth under the [Basic Auth Restriction](#basic-auth-restriction)) |
-| 2 | [Roles](#2-assign-roles) `sn_cmdb_editor` + `inventory_user` (import only: `cmdb_read`) | always |
-| 3 | [Role `snc_platform_rest_api_access`](#3-optional-rest-api-access-role) | instances with an active *Table API* REST ACL |
-| 4 | [System property for client credentials](#41-enable-the-client-credentials-grant) | OAuth only |
-| 5 | [OAuth application](#42-create-the-oauth-application) with *OAuth Application User* | OAuth only |
-| 6 | [Choice `NetBox`](#5-optional-discovery-source-netbox) for `discovery_source` | optional |
-| 7 | [Check the CI classes](#6-check-the-ci-classes-and-fields) the rules write to | export |
-| 8 | [Verify with curl](#7-verify-the-setup) | always |
+| #   | Step                                                                                    | Needed for                                                                                   |
+| :-- | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------- |
+| 1   | [Integration user](#1-create-the-integration-user) with *Web service access only*       | always (required for basic auth under the [Basic Auth Restriction](#basic-auth-restriction)) |
+| 2   | [Roles](#2-assign-roles) `sn_cmdb_editor` + `inventory_user` (import only: `cmdb_read`) | always                                                                                       |
+| 3   | [Role `snc_platform_rest_api_access`](#3-optional-rest-api-access-role)                 | instances with an active *Table API* REST ACL                                                |
+| 4   | [System property for client credentials](#41-enable-the-client-credentials-grant)       | OAuth only                                                                                   |
+| 5   | [OAuth application](#42-create-the-oauth-application) with *OAuth Application User*     | OAuth only                                                                                   |
+| 6   | [Choice `NetBox`](#5-optional-discovery-source-netbox) for `discovery_source`           | optional                                                                                     |
+| 7   | [Check the CI classes](#6-check-the-ci-classes-and-fields) the rules write to           | export                                                                                       |
+| 8   | [Verify with curl](#7-verify-the-setup)                                                 | always                                                                                       |
 
 ## 1. Create the Integration User
 
-**All → User Administration → Users → New**
+In ServiceNow open *All → User Administration → Users → New*.
 
-| Field | Value |
-| :---- | :---- |
-| User ID | e.g. `svc_cmdbsyncer` |
-| First name / Last name | e.g. `cmdbsyncer` / `Integration` |
-| Web service access only | ✓ — the user cannot log in to the UI. Required for basic auth on instances with an enforced [Basic Auth Restriction](#basic-auth-restriction) |
-| Internal Integration User | ✓ (where available) |
-| Identity type | `Machine` (where available) |
-| Active | ✓ |
+| Field                     | Value                                                                                                                                        |
+| :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| User ID                   | e.g. `svc_cmdbsyncer`                                                                                                                        |
+| First name / Last name    | e.g. `cmdbsyncer` / `Integration`                                                                                                            |
+| Web service access only   | ✓. The user cannot log in to the UI. Required for basic auth on instances with an enforced [Basic Auth Restriction](#basic-auth-restriction) |
+| Internal Integration User | ✓ (where available)                                                                                                                          |
+| Identity type             | `Machine` (where available)                                                                                                                  |
+| Active                    | ✓                                                                                                                                            |
 
 Save, then set a long random password with the **Set Password** UI action.
 For OAuth the password is not used by the Syncer, but the user is still
@@ -56,26 +57,26 @@ curl -u admin:'<admin-password>' -H 'Content-Type: application/json' \
 Open the user, related list **Roles → Edit…**, add the roles and save.
 Inherited roles are added automatically.
 
-| Use | Roles | Why |
-| :-- | :---- | :-- |
-| Export (and import) — **recommended** | `sn_cmdb_editor` + `inventory_user` | `sn_cmdb_editor` creates, reads and updates CIs in all CMDB classes and reads `cmdb_rel_ci`. `inventory_user` adds read access to `core_company` (manufacturers) |
-| Export, minimal | `sn_cmdb_editor` | Enough to create and update CIs. Reference names like `manufacturer: Cisco` are still resolved by ServiceNow, but the user cannot read `core_company` itself |
-| Import only | `cmdb_read` (or `sn_cmdb_user`) | Read access to the CI tables and `cmdb_rel_ci`, no write access |
+| Use                                  | Roles                               | Why                                                                                                                                                              |
+| :----------------------------------- | :---------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Export (and import), **recommended** | `sn_cmdb_editor` + `inventory_user` | `sn_cmdb_editor` creates, reads and updates CIs in all CMDB classes and reads `cmdb_rel_ci`. `inventory_user` adds read access to `core_company` (manufacturers) |
+| Export, minimal                      | `sn_cmdb_editor`                    | Enough to create and update CIs. Reference names like `manufacturer: Cisco` are still resolved by ServiceNow, but the user cannot read `core_company` itself     |
+| Import only                          | `cmdb_read` (or `sn_cmdb_user`)     | Read access to the CI tables and `cmdb_rel_ci`, no write access                                                                                                  |
 
-What fails without them (tested with the integration user and basic auth):
+What fails without them (integration user with basic auth):
 
-| Role set | Read CI tables | Read `core_company` | Create / update CI |
-| :------- | :------------- | :------------------ | :----------------- |
-| none | 403 `User Not Authorized – User is unauthorized to access table: cmdb_ci_ip_switch` | 403 | 403 `Operation Failed – ACL Exception Insert Failed due to security constraints` |
-| `cmdb_read` or `sn_cmdb_user` | 200 | 403 | 403 (ACL Exception Insert Failed) |
-| `sn_cmdb_editor` | 200 | **403** | 201 / 200 |
-| `sn_cmdb_editor` + `inventory_user` | 200 | 200 | 201 / 200 |
-| `itil` or `asset` | 200 | 200 | 201 / 200 |
+| Role set                            | Read CI tables                                                                      | Read `core_company` | Create / update CI                                                               |
+| :---------------------------------- | :---------------------------------------------------------------------------------- | :------------------ | :------------------------------------------------------------------------------- |
+| none                                | 403 `User Not Authorized – User is unauthorized to access table: cmdb_ci_ip_switch` | 403                 | 403 `Operation Failed – ACL Exception Insert Failed due to security constraints` |
+| `cmdb_read` or `sn_cmdb_user`       | 200                                                                                 | 403                 | 403 (ACL Exception Insert Failed)                                                |
+| `sn_cmdb_editor`                    | 200                                                                                 | **403**             | 201 / 200                                                                        |
+| `sn_cmdb_editor` + `inventory_user` | 200                                                                                 | 200                 | 201 / 200                                                                        |
+| `itil` or `asset`                   | 200                                                                                 | 200                 | 201 / 200                                                                        |
 
 `itil` and `asset` work as well, but grant far more than a CMDB integration
 needs (`itil` alone brings write access to incidents, changes and problems).
 `cmn_location`, `cmdb_model` and `sys_choice` can be read without any role.
-Some of these roles may be subscription roles — check licensing.
+Some of these roles may be subscription roles, check licensing.
 
 !!! warning "Every CI write role can also delete"
     There is no out-of-the-box role that allows creating and updating CIs but
@@ -121,15 +122,15 @@ and the client secret.
 ### 4.1 Enable the Client Credentials Grant
 
 The client credentials grant is switched off by a system property that
-**does not exist by default** — you have to create it:
+**does not exist by default**, you have to create it:
 
 Type `sys_properties.list` in the navigator → **New**:
 
-| Field | Value |
-| :---- | :---- |
-| Name | `glide.oauth.inbound.client.credential.grant_type.enabled` |
-| Type | `true \| false` |
-| Value | `true` |
+| Field | Value                                                      |
+| :---- | :--------------------------------------------------------- |
+| Name  | `glide.oauth.inbound.client.credential.grant_type.enabled` |
+| Type  | `true \| false`                                            |
+| Value | `true`                                                     |
 
 ```bash
 curl -u admin:'<admin-password>' -H 'Content-Type: application/json' \
@@ -138,7 +139,7 @@ curl -u admin:'<admin-password>' -H 'Content-Type: application/json' \
 ```
 
 Without it (or with `false`), the token endpoint answers
-`401 {"error":"server_error","error_description":"access_denied"}` — exactly
+`401 {"error":"server_error","error_description":"access_denied"}`, exactly
 the same answer as for a wrong client secret.
 
 ### 4.2 Create the OAuth Application
@@ -148,16 +149,16 @@ choose **New Inbound Integration Experience → OAuth – Client credentials
 grant**; the classic choice **Create an OAuth API endpoint for external
 clients** creates the same kind of record (`oauth_entity`, type *client*).
 
-| Field | Value |
-| :---- | :---- |
-| Name | e.g. `cmdbsyncer` |
-| Client ID | generated — goes into the account field `oauth_client_id` |
-| Client Secret | generated or entered — goes into the **password** field of the account |
-| Default Grant type | `Client Credentials` (the default would be `Password`) |
-| **OAuth Application User** | the integration user, e.g. `svc_cmdbsyncer` |
-| Access Token Lifespan | `1800` seconds (default) |
-| Scope Restriction | `Broadly scoped` (default), see [4.3](#43-scope-restriction) |
-| Active | ✓ |
+| Field                      | Value                                                                 |
+| :------------------------- | :-------------------------------------------------------------------- |
+| Name                       | e.g. `cmdbsyncer`                                                     |
+| Client ID                  | generated, goes into the account field `oauth_client_id`              |
+| Client Secret              | generated or entered, goes into the **password** field of the account |
+| Default Grant type         | `Client Credentials` (the default would be `Password`)                |
+| **OAuth Application User** | the integration user, e.g. `svc_cmdbsyncer`                           |
+| Access Token Lifespan      | `1800` seconds (default)                                              |
+| Scope Restriction          | `Broadly scoped` (default), see [4.3](#43-scope-restriction)          |
+| Active                     | ✓                                                                     |
 
 The token acts as the **OAuth Application User**, with exactly that user's
 roles: records the Syncer creates show `sys_created_by = svc_cmdbsyncer`.
@@ -182,11 +183,11 @@ answers 401 during the run, so runs longer than the lifespan keep working.
 
 ### 4.3 Scope Restriction
 
-| Scope Restriction | Auth scope mapped | Table API |
-| :---------------- | :---------------- | :-------- |
-| Broadly scoped (default) | – | 200 |
-| Securely scoped or Useraccount scoped | none | 403 `User Not Authorized – Access to unscoped api is not allowed` |
-| Securely scoped or Useraccount scoped | `useraccount` | 200 |
+| Scope Restriction                     | Auth scope mapped | Table API                                                         |
+| :------------------------------------ | :---------------- | :---------------------------------------------------------------- |
+| Broadly scoped (default)              | *(none)*          | 200                                                               |
+| Securely scoped or Useraccount scoped | none              | 403 `User Not Authorized – Access to unscoped api is not allowed` |
+| Securely scoped or Useraccount scoped | `useraccount`     | 200                                                               |
 
 To use *Securely scoped*, add the auth scope **`useraccount`** in the related
 list **Auth Scopes** of the application. The token then gets
@@ -203,12 +204,12 @@ a choice:
 Open any CI form → right-click the **Discovery source** label → **Show
 Choice List → New** (or **All → System Definition → Choice Lists**):
 
-| Field | Value |
-| :---- | :---- |
-| Table | `cmdb_ci` |
-| Element | `discovery_source` |
+| Field         | Value               |
+| :------------ | :------------------ |
+| Table         | `cmdb_ci`           |
+| Element       | `discovery_source`  |
 | Label / Value | `NetBox` / `NetBox` |
-| Language | `en` |
+| Language      | `en`                |
 
 ```bash
 POST /api/now/table/sys_choice
@@ -228,20 +229,20 @@ The network classes `cmdb_ci_ip_switch`, `cmdb_ci_ip_router` and
 `cmdb_ci_ip_firewall` all extend `cmdb_ci_netgear` → `cmdb_ci_hardware` →
 `cmdb_ci`. Fields worth knowing on these classes:
 
-| Field | Type | Notes |
-| :---- | :--- | :---- |
-| `name`, `serial_number`, `asset_tag`, `model_number` | string | Neither `name` nor `serial_number` is unique: the Table API accepts duplicates |
-| `correlation_id` | string (512) | Key of the export. By default the export looks a CI up by `correlation_id` only (opt-in: `serial_number` first), see [Export](export.md#how-the-export-finds-an-existing-ci) |
-| `manufacturer` | reference → `core_company` | Resolved by name |
-| `model_id` | reference → `cmdb_model` | Resolved by display name, e.g. `Cisco Catalyst 6500` |
-| `location` | reference → `cmn_location` | Resolved by name |
-| `ip_address` | IP | Plain address without prefix length |
-| `install_status`, `operational_status` | integer choice | Values see [status mapping](netbox_to_servicenow.md#status-mapping) |
-| `device_type` | choice on `cmdb_ci_netgear` | `switch`, `router`, `firewall`, `layer_3_switch`, … |
-| `firmware_version` | string (40) | on `cmdb_ci_netgear`. The netgear classes have **no `os` / `os_version`** — these exist on `cmdb_ci_computer` only |
-| `discovery_source` | choice | see [above](#5-optional-discovery-source-netbox) |
-| `assignment_group` | reference → `sys_user_group` | labelled **Change group** in the form |
-| `company` | reference → `core_company` | write ACL `cmdb.company` allows **admin only** by default: silently dropped for the integration user |
+| Field                                                | Type                         | Notes                                                                                                                                                                        |
+| :--------------------------------------------------- | :--------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`, `serial_number`, `asset_tag`, `model_number` | string                       | Neither `name` nor `serial_number` is unique: the Table API accepts duplicates                                                                                               |
+| `correlation_id`                                     | string (512)                 | Key of the export. By default the export looks a CI up by `correlation_id` only (opt-in: `serial_number` first), see [Export](export.md#how-the-export-finds-an-existing-ci) |
+| `manufacturer`                                       | reference → `core_company`   | Resolved by name                                                                                                                                                             |
+| `model_id`                                           | reference → `cmdb_model`     | Resolved by display name, e.g. `Cisco Catalyst 6500`                                                                                                                         |
+| `location`                                           | reference → `cmn_location`   | Resolved by name                                                                                                                                                             |
+| `ip_address`                                         | IP                           | Plain address without prefix length                                                                                                                                          |
+| `install_status`, `operational_status`               | integer choice               | Values see [status mapping](netbox_to_servicenow.md#status-mapping)                                                                                                          |
+| `device_type`                                        | choice on `cmdb_ci_netgear`  | `switch`, `router`, `firewall`, `layer_3_switch`, …                                                                                                                          |
+| `firmware_version`                                   | string (40)                  | on `cmdb_ci_netgear`. The netgear classes have **no `os` / `os_version`**; these exist on `cmdb_ci_computer` only                                                            |
+| `discovery_source`                                   | choice                       | see [above](#5-optional-discovery-source-netbox)                                                                                                                             |
+| `assignment_group`                                   | reference → `sys_user_group` | labelled **Change group** in the form                                                                                                                                        |
+| `company`                                            | reference → `core_company`   | write ACL `cmdb.company` allows **admin only** by default: silently dropped for the integration user                                                                         |
 
 The field list of a class: **All → System Definition → Tables**, or
 `GET /api/now/table/sys_dictionary?sysparm_query=name=cmdb_ci_netgear&sysparm_fields=element,column_label,internal_type,reference`.
@@ -251,7 +252,7 @@ a field: `GET /api/now/table/sys_choice?sysparm_query=name=cmdb_ci^element=opera
 ## 7. Verify the Setup
 
 Run these as the integration user before you create the account in the
-Syncer. Do not leave passwords in your shell history — e.g. read them with
+Syncer. Do not leave passwords in your shell history, e.g. read them with
 `read -s`.
 
 ```bash
@@ -296,18 +297,17 @@ users that
 - are external (`snc_external`) users.
 
 Everybody else gets `401 User is not authenticated` on every API call, even
-with the right password. Tested on an *Australia* instance with enforcement
-on: the same user with the same password got 401 without *Web service access
-only* and 200 with it.
+with the right password. With enforcement on, the same user with the same
+password gets 401 without *Web service access only* and 200 with it.
 
 Check the state on your instance in **All → System Properties → All
 Properties**, filter `glide.authenticate.basic_auth.restriction`:
 
-| Property | Meaning |
-| :------- | :------ |
-| `…restriction.active` | `true`: the feature is on (tracking) |
-| `…restriction.enforce` | `true`: basic auth is blocked for users outside the list above |
-| `…restriction.enforcement_date` | when enforcement started or will start |
+| Property                        | Meaning                                                        |
+| :------------------------------ | :------------------------------------------------------------- |
+| `…restriction.active`           | `true`: the feature is on (tracking)                           |
+| `…restriction.enforce`          | `true`: basic auth is blocked for users outside the list above |
+| `…restriction.enforcement_date` | when enforcement started or will start                         |
 
 REST equivalent:
 `GET /api/now/table/sys_properties?sysparm_query=nameSTARTSWITHglide.authenticate.basic_auth.restriction&sysparm_fields=name,value`

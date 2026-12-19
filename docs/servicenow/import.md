@@ -3,7 +3,7 @@
 The import reads Configuration Items with the ServiceNow
 [Table API](https://docs.servicenow.com/bundle/latest-application-development/page/integrate/inbound-rest/concept/c_TableAPI.html)
 and turns every record into a host of the Syncer. A typical source is the
-`cmdb_ci_server` table, but any table works — `cmdb_ci_linux_server`,
+`cmdb_ci_server` table, but any table works: `cmdb_ci_linux_server`,
 `cmdb_ci_win_server`, `cmdb_ci_ip_switch`, `cmdb_ci` or a custom table.
 
 ## How to Set it Up
@@ -20,7 +20,7 @@ and turns every record into a host of the Syncer. A typical source is the
 4. Import the data using a [Cron Job](../basics/cron.md)
    (*ServiceNow: Import hosts*) or from the command line:
 
-   ```
+   ```bash
    ./cmdbsyncer service_now import_hosts ACCOUNTNAME
    ```
 
@@ -31,20 +31,26 @@ so tables of any size are imported completely. With an empty `sysparm_limit`
 neither parameter is sent and each table is read in one request. Every record
 becomes a host whose labels are the record's fields; reference fields are
 folded down to their display value (with `sysparm_display_value=true`, the
-default). The record's `sys_id` is always among the labels, which is what the
-[reverse path to Netbox](bidirectional.md) stores in Netbox.
+default). The record's `sys_id` is among the labels when `sysparm_fields` is
+empty or lists it. To a field list, the import adds only the fields it needs
+to name the host and, for the own-record check, `correlation_id`, and drops
+them from the labels again; it does not add `sys_id`. Keep `sys_id` in the
+list if the [reverse path to Netbox](bidirectional.md) is used, which stores
+it in Netbox.
 
 A record whose `hostname_field` is empty is skipped and counted in the log
 entry of the run (`skipped_without_hostname`).
 
 ## CIs the Syncer Exported Itself
 
+<span class="since">Since 4.6</span>
+
 When the same Syncer also [exports](export.md) to ServiceNow, the import would
 read the CIs of its own export again and create a second host for each of
 them. To prevent that, the import leaves out every record whose
 `correlation_id` starts with `<export_correlation_prefix><account>:` of one
 of the ServiceNow accounts of this Syncer (default prefix `cmdbsyncer:`, e.g.
-`cmdbsyncer:snow-export:`) — the start every CI created by the export of that
+`cmdbsyncer:snow-export:`), the start every CI created by the export of that
 account carries. A CI someone else marks with the prefix alone, e.g.
 `cmdbsyncer:netbox:42`, is imported.
 
@@ -80,15 +86,15 @@ account carries. A CI someone else marks with the prefix alone, e.g.
 A host belongs to the account that imported it last: if a second import
 delivers a host with the same name, it takes the host over. Only an account
 with **Is Master** (see [Accounts](../basics/accounts.md)) owns its hosts
-exclusively — an import of another, non-master account leaves them alone.
+exclusively: an import of another, non-master account leaves them alone.
 
 For a ServiceNow import that runs next to a Netbox import, decide which system
 owns which hosts:
 
 - Import CIs that exist **only in ServiceNow** (created by hand, by Discovery,
   by another tool) with an account that has **Is Master** set and the role
-  **Main source**. A later Netbox import of the same device — e.g. after the
-  [reverse export to Netbox](bidirectional.md) created it there — is then
+  **Main source**. A later Netbox import of the same device (e.g. after the
+  [reverse export to Netbox](bidirectional.md) created it there) is then
   refused with `Host … not saved: owned by master <account>`.
 - Hosts imported by a ServiceNow account are **never exported back to
   ServiceNow**, see [Export](export.md#hosts-from-servicenow-are-never-exported).
@@ -97,7 +103,7 @@ owns which hosts:
 
 ## Behind an API Gateway
 
-Not every installation talks to the instance directly — an API gateway in
+Not every installation talks to the instance directly. An API gateway in
 front of it publishes the same tables under its own context path, for
 example `https://gateway.example.com/servicenow/table/cmdb_ci_unix_server`
 instead of `https://instance.service-now.com/api/now/table/cmdb_ci_unix_server`.
@@ -107,13 +113,13 @@ If the gateway also wants a key or tenant header of its own, put it into the acc
 Put the part in front of `/table/<name>` into `api_path`: `/servicenow` for
 the example above, or an empty value if the gateway offers the tables
 straight behind the address. The account keeps working as before when the
-field is not set at all — then `/api/now` of a plain instance is used.
+field is not set at all: then `/api/now` of a plain instance is used.
 
 ## Network Adapters and Databases of a Server
 
-Tables like `cmdb_ci_network_adapter` or `cmdb_ci_db_instance` do not hold servers — their records belong *to* a server. Importing them as hosts of their own would fill the Syncer with objects that are not hosts. Put them into `inventorize_tables` instead, together with the field that names the server they belong to:
+Tables like `cmdb_ci_network_adapter` or `cmdb_ci_db_instance` do not hold servers, their records belong *to* a server. Importing them as hosts of their own would fill the Syncer with objects that are not hosts. Put them into `inventorize_tables` instead, together with the field that names the server they belong to:
 
-```
+```text
 inventorize_key            = snow
 inventorize_tables         = cmdb_ci_network_adapter:cmdb_ci, cmdb_ci_cluster:rel
 inventorize_relation_types = Contains::Contained by
@@ -123,13 +129,13 @@ Every entry is one table and the way its records find their host, and the list g
 
 ### The two matchers
 
-`table:<field>` — the named field of the record holds the name of the host. `cmdb_ci_network_adapter` carries a `cmdb_ci` reference to its server that way. **Query Table** shows every field of a record, so you can see which one holds the server name; with `sysparm_display_value=true` it contains the name itself, not the sys_id.
+`table:<field>`: the named field of the record holds the name of the host. `cmdb_ci_network_adapter` carries a `cmdb_ci` reference to its server that way. **Query Table** shows every field of a record, so you can see which one holds the server name; with `sysparm_display_value=true` it contains the name itself, not the sys_id.
 
-`table:rel` — the host is looked up in ServiceNow's relationship table `cmdb_rel_ci`. Use it for the many CI classes that carry no reference of their own — a cluster, an application or a database is linked to its server there, not through a field. Both directions are searched, so it does not matter whether your host stands in `parent` or in `child`.
+`table:rel`: the host is looked up in ServiceNow's relationship table `cmdb_rel_ci`. Use it for the many CI classes that carry no reference of their own: a cluster, an application or a database is linked to its server there, not through a field. Both directions are searched, so it does not matter whether your host stands in `parent` or in `child`.
 
 Reading the whole relationship table would be slow, so narrow it to the types you care about:
 
-```
+```text
 inventorize_relation_types = Contains::Contained by
 ```
 
@@ -137,36 +143,36 @@ Several types are separated by commas, an empty value reads them all. The types 
 
 Then run:
 
-```
+```bash
 ./cmdbsyncer service_now inventorize_data ACCOUNTNAME
 ```
 
 ### Finding the host
 
-A relation and a reference field name the CI — `ldom-s02` — while the import may have created the host under another name, with the domain appended: `ldom-s02.example.com`. The name ServiceNow uses is on the host as a label, so `inventorize_host_label` (default `name`) says which label identifies it. The account's hosts are read once per run and looked up from memory. A CI no host carries falls back to `inventorize_rewrite_parent`, and is otherwise reported as an unknown host.
+A relation and a reference field name the CI (`ldom-s02`) while the import may have created the host under another name, with the domain appended: `ldom-s02.example.com`. The name ServiceNow uses is on the host as a label, so `inventorize_host_label` (default `name`) says which label identifies it. The account's hosts are read once per run and looked up from memory. A CI no host carries falls back to `inventorize_rewrite_parent`, and is otherwise reported as an unknown host.
 
 ### One key, several tables
 
-All tables share the single `inventorize_key`; the table name is appended to it, so `snow` becomes `snow_cmdb_ci_cluster` and `snow_cmdb_ci_network_adapter`. Each table therefore owns its own attributes and only ever replaces its own on the next run — reading more tables never overwrites what another one delivered.
+All tables share the single `inventorize_key`; the table name is appended to it, so `snow` becomes `snow_cmdb_ci_cluster` and `snow_cmdb_ci_network_adapter`. Each table therefore owns its own attributes and only ever replaces its own on the next run; reading more tables never overwrites what another one delivered.
 
 Every record becomes a numbered group of inventory attributes under `<inventorize_key>_<table>`, so a server with three network cards keeps all three:
 
-```
+```text
 snow_cmdb_ci_network_adapter__0_name        eth0
-snow_cmdb_ci_network_adapter__0_ip_address  10.0.0.1
+snow_cmdb_ci_network_adapter__0_ip_address  192.0.2.11
 snow_cmdb_ci_network_adapter__1_name        eth1
-snow_cmdb_ci_network_adapter__1_ip_address  10.0.0.2
+snow_cmdb_ci_network_adapter__1_ip_address  192.0.2.12
 ```
 
 A record that is related to several servers lands on each of them. Records that find no host are counted in the job log and skipped. Hosts are never created here; a record referencing a server the Syncer does not know is reported and ignored.
 
-If the import writes the hosts under a different name than the child records reference — the import appends a domain, the reference names the short server — `inventorize_rewrite_parent` adapts the referenced name the same way, e.g. `{{HOSTNAME}}.example.com`.
+If the import writes the hosts under a different name than the child records reference (the import appends a domain, the reference names the short server), `inventorize_rewrite_parent` adapts the referenced name the same way, e.g. `{{HOSTNAME}}.example.com`.
 
 ## Query a Table
 
 **Modules → ServiceNow → Query Table** queries a table read only, exactly
-the way the import reads it. Pick the account and its settings — tables,
-API path, query, field list, display values and hostname field — are filled
+the way the import reads it. Pick the account and its settings (tables,
+API path, query, field list, display values and hostname field) are filled
 in and can be changed for the single query without touching the account.
 
 Several tables, comma separated, are read one after the other and shown
@@ -235,11 +241,11 @@ filter field; a Syncer host links to its debug page. The lists show the
 class (`sys_class_name`) of every ServiceNow name, sorted by class, and a
 note:
 
-| Note | Meaning |
-| ---- | ------- |
-| Other domain in ServiceNow | ServiceNow has the Syncer host under another domain, e.g. `srv01.example.org` for `srv01.example.com` |
-| Other domain in the Syncer | The Syncer has the ServiceNow name under another domain |
-| Outside the query | ServiceNow has the host, but the query of the form leaves it out. The note shows the values of the fields the query tests, e.g. `monitor=false` |
+| Note                       | Meaning                                                                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Other domain in ServiceNow | ServiceNow has the Syncer host under another domain, e.g. `srv01.example.org` for `srv01.example.com`                                           |
+| Other domain in the Syncer | The Syncer has the ServiceNow name under another domain                                                                                         |
+| Outside the query          | ServiceNow has the host, but the query of the form leaves it out. The note shows the values of the fields the query tests, e.g. `monitor=false` |
 
 A click on a name in a list opens a panel on the right with every field
 of its ServiceNow records, read when it is clicked. The panel lies over
@@ -250,11 +256,11 @@ checked host after host. In *Found in both* every attribute of the Syncer
 host stands next to the ServiceNow fields that match it, whatever they are
 called:
 
-| Mark | Meaning |
-| ---- | ------- |
-| same | The value is the same, upper and lower case aside |
+| Mark    | Meaning                                                                  |
+| ------- | ------------------------------------------------------------------------ |
+| same    | The value is the same, upper and lower case aside                        |
 | similar | One value holds the other, e.g. `DL380 Gen10` and `ProLiant DL380 Gen10` |
-| differs | The field has the name of the attribute, the value is another |
+| differs | The field has the name of the attribute, the value is another            |
 
 Values shorter than three characters and values like `true`, `false` or
 `none` are only matched by name. Shown are the matched attributes and the
